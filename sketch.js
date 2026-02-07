@@ -1,4 +1,6 @@
 // ── Presets ──────────────────────────────────────────────────────
+// Spatial values are in "design units" (based on a 600px reference canvas).
+// They get multiplied by a scale factor at generation time.
 const PRESETS = {
   wispy: {
     label: 'Wispy',
@@ -41,23 +43,24 @@ const PRESETS = {
   },
 };
 
+// ── Constants ────────────────────────────────────────────────────
+const REFERENCE_SIZE = 600; // design reference canvas size
+const TARGET_SECONDS = 12;
+const FADE_FRAMES = 30;    // ~0.5s per-drop fade-in at 60fps
+
 // ── State ────────────────────────────────────────────────────────
 let drops = [];
 let spawnIndex = 0;
-let activeDrops = [];  // drops currently fading in
+let activeDrops = [];
 let animStartFrame = 0;
 let totalFrames = 0;
-let buf;      // permanent buffer for fully-materialized drops
-let fadeBuf;  // temporary buffer for fading-in drops (cleared each frame)
+let buf;
+let fadeBuf;
 let buttons = {};
 let activePreset = 'lush';
-const TARGET_SECONDS = 12;
-const FADE_FRAMES = 30; // ~0.5 seconds per drop fade-in
+let s = 1; // spatial scale factor
 
 // ── 2D Affine Transform helpers ─────────────────────────────────
-// Matrix as {a, b, c, d, tx, ty}
-// Transforms point: newX = a*x + c*y + tx, newY = b*x + d*y + ty
-
 function matIdentity() {
   return { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 }
@@ -97,18 +100,12 @@ function easeInOutSine(t) {
 
 // ── p5 lifecycle ─────────────────────────────────────────────────
 function setup() {
-  let canvas = createCanvas(600, 600);
+  let canvas = createCanvas(windowWidth, windowHeight);
   canvas.parent('canvas-container');
   colorMode(HSB, 360, 100, 100, 1.0);
   noStroke();
 
-  buf = createGraphics(600, 600);
-  buf.colorMode(HSB, 360, 100, 100, 1.0);
-  buf.noStroke();
-
-  fadeBuf = createGraphics(600, 600);
-  fadeBuf.colorMode(HSB, 360, 100, 100, 1.0);
-  fadeBuf.noStroke();
+  createBuffers();
 
   let btnContainer = select('#btn-container');
   for (let key of ['wispy', 'lush', 'dense']) {
@@ -120,6 +117,22 @@ function setup() {
   }
 
   generate('lush');
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+  createBuffers();
+  generate(activePreset);
+}
+
+function createBuffers() {
+  buf = createGraphics(width, height);
+  buf.colorMode(HSB, 360, 100, 100, 1.0);
+  buf.noStroke();
+
+  fadeBuf = createGraphics(width, height);
+  fadeBuf.colorMode(HSB, 360, 100, 100, 1.0);
+  fadeBuf.noStroke();
 }
 
 function draw() {
@@ -151,12 +164,11 @@ function draw() {
   for (let entry of activeDrops) {
     let age = frameCount - entry.birthFrame;
     let t = age / FADE_FRAMES;
-    // Ease the fade-in for a softer appearance
     let fadeAlpha = entry.drop.alpha * t * t;
     drawDrop(fadeBuf, entry.drop, fadeAlpha);
   }
 
-  // Composite: background → permanent drops → fading drops
+  // Composite
   background(240);
   image(buf, 0, 0);
   image(fadeBuf, 0, 0);
@@ -180,6 +192,7 @@ function generate(presetKey) {
   drops = [];
   spawnIndex = 0;
   activeDrops = [];
+  s = Math.min(width, height) / REFERENCE_SIZE;
 
   for (let key in buttons) {
     if (key === presetKey) buttons[key].addClass('active');
@@ -193,30 +206,28 @@ function generate(presetKey) {
   buf.background(240);
   fadeBuf.clear();
 
-  // Build drops with baked-in transforms
+  // Build drops with baked-in transforms.
+  // All spatial constants are from the 600px reference design, scaled by s.
   let mat = matIdentity();
 
   for (let i = 0; i < p.layers; i++) {
     let numStreaks = random(p.streaks[0], p.streaks[1]);
-    collectStreakSet(numStreaks, 0, height / 2, [50, width - 200], [200, 500], [1, 0.2], 200, 100, p, mat);
 
-    // Accumulate transform for next layer
+    collectStreakSet(numStreaks, p, mat);
+
     if (i < p.layers - 1) {
       mat = matTranslate(mat, width / 2, height / 2);
       mat = matRotate(mat, random(-PI / 8, PI / 8));
       mat = matScale(mat, random(-1.5, -0.5), random(p.scaleYRange[0], p.scaleYRange[1]));
       mat = matTranslate(mat, -width / 2, -height / 2);
-      mat = matTranslate(mat, random(-100, 100), random(-100, 100));
+      mat = matTranslate(mat, random(-100 * s, 100 * s), random(-100 * s, 100 * s));
     }
   }
 
-  // Shuffle drops for organic, non-sequential appearance
   shuffleArray(drops);
 
-  // Calculate animation timing
   totalFrames = TARGET_SECONDS * 60;
   animStartFrame = frameCount;
-
   loop();
 }
 
@@ -227,56 +238,69 @@ function shuffleArray(arr) {
   }
 }
 
-// ── Pre-computation with transform baking ────────────────────────
-function collectStreakSet(numStreaks, startYRange, endYRange, startXRange, horizontalLengthRange, lengthAdjustmentRange, controlXOffset, controlYOffset, p, mat) {
-  for (let i = 0; i < numStreaks; i++) {
-    let verticalPosition = map(i, 0, numStreaks, startYRange, endYRange);
-    let phaseOffset = map(i, 0, numStreaks, 0, TWO_PI);
-    let horizontalLength = map(verticalPosition, startYRange, endYRange, horizontalLengthRange[0], horizontalLengthRange[1]);
-    let lengthAdjustment = map(i, 0, numStreaks, lengthAdjustmentRange[0], lengthAdjustmentRange[1]);
-    let startX = map(i, 0, numStreaks, startXRange[0], startXRange[1]);
-    horizontalLength *= lengthAdjustment;
+// ── Pre-computation ──────────────────────────────────────────────
+function collectStreakSet(numStreaks, p, mat) {
+  let startYMin = 0;
+  let startYMax = height / 2;
+  let startXMin = 50 * s;
+  let startXMax = width - 200 * s;
+  let lengthMin = 200 * s;
+  let lengthMax = 500 * s;
+  let controlXOff = 200 * s;
+  let controlYOff = 100 * s;
 
-    collectStreak(startX, verticalPosition, controlXOffset, controlYOffset, horizontalLength, 100, phaseOffset, p, mat);
+  for (let i = 0; i < numStreaks; i++) {
+    let verticalPos = map(i, 0, numStreaks, startYMin, startYMax);
+    let phase = map(i, 0, numStreaks, 0, TWO_PI);
+    let hLength = map(verticalPos, startYMin, startYMax, lengthMin, lengthMax);
+    let lengthAdj = map(i, 0, numStreaks, 1, 0.2);
+    let startX = map(i, 0, numStreaks, startXMin, startXMax);
+    hLength *= lengthAdj;
+
+    collectStreak(startX, verticalPos, controlXOff, controlYOff, hLength, 100 * s, phase, p, mat);
   }
 }
 
-function collectStreak(startX, startY, controlXOffset, controlYOffset, endXOffset, endYOffset, phase, p, mat) {
-  let controlX = startX + controlXOffset;
-  let controlY = startY + controlYOffset + sin(phase) * 50;
-  let endX = startX + endXOffset;
-  let endY = startY + endYOffset + sin(phase + PI / 2) * 50;
+function collectStreak(startX, startY, controlXOff, controlYOff, endXOff, endYOff, phase, p, mat) {
+  let waveAmp = 50 * s;
+  let controlX = startX + controlXOff;
+  let controlY = startY + controlYOff + sin(phase) * waveAmp;
+  let endX = startX + endXOff;
+  let endY = startY + endYOff + sin(phase + PI / 2) * waveAmp;
 
-  let numDrops = int(dist(startX, startY, endX, endY) / p.dropSpacing);
+  let spacing = p.dropSpacing * s;
+  let numDrops = int(dist(startX, startY, endX, endY) / spacing);
 
   for (let t = 0; t <= 1; t += 1 / max(1, numDrops)) {
     let x = bezierPoint(startX, controlX, controlX, endX, t);
     let y = bezierPoint(startY, controlY, controlY, endY, t);
 
     let cycle = sin(phase + t * TWO_PI);
-    let baseSize = lerp(p.baseSize[0], p.baseSize[1], (cycle + 1) / 2);
+    let baseSize = lerp(p.baseSize[0], p.baseSize[1], (cycle + 1) / 2) * s;
     let stretchX = lerp(1, p.stretchXEnd, t);
     let stretchY = lerp(1, 0.5, t) * map(cycle, -1, 1, 0.5, 1.5);
     let hue = lerp(0, 10, t) + map(cycle, -1, 1, -20, 20) + p.hueShift;
     let brightness = map(startY, 0, height, p.brightnessBase[0], p.brightnessBase[1]) + map(cycle, -1, 1, -20, 20);
 
-    let j1x = random(-p.jitter, p.jitter);
-    let j1y = random(-p.jitter, p.jitter);
-    let j2x = random(-p.jitter, p.jitter);
-    let j2y = random(-p.jitter, p.jitter);
+    let jitter = p.jitter * s;
+    let j1x = random(-jitter, jitter);
+    let j1y = random(-jitter, jitter);
+    let j2x = random(-jitter, jitter);
+    let j2y = random(-jitter, jitter);
 
-    // Compute absolute vertex coordinates in local space
-    let lv = [x, y];
-    let lc1 = [x - baseSize * stretchX + j1x, y - baseSize * stretchY + j1y];
-    let lc2 = [x + baseSize * stretchX + j2x, y + baseSize * stretchY + j2y];
+    // Absolute vertex coordinates in local (pre-transform) space
+    let c1x = x - baseSize * stretchX + j1x;
+    let c1y = y - baseSize * stretchY + j1y;
+    let c2x = x + baseSize * stretchX + j2x;
+    let c2y = y + baseSize * stretchY + j2y;
 
-    // Transform through the cumulative matrix
-    let tv = matTransformPoint(mat, lv[0], lv[1]);
-    let tc1 = matTransformPoint(mat, lc1[0], lc1[1]);
-    let tc2 = matTransformPoint(mat, lc2[0], lc2[1]);
+    // Bake in the cumulative layer transform
+    let tv  = matTransformPoint(mat, x, y);
+    let tc1 = matTransformPoint(mat, c1x, c1y);
+    let tc2 = matTransformPoint(mat, c2x, c2y);
 
     drops.push({
-      vx: tv[0], vy: tv[1],
+      vx: tv[0],   vy: tv[1],
       c1x: tc1[0], c1y: tc1[1],
       c2x: tc2[0], c2y: tc2[1],
       hue, brightness, alpha: p.alpha,
