@@ -118,7 +118,14 @@ function setup() {
     buttons[key] = b;
   }
 
-  generate('lush');
+  // Show intro; wait for user to enter
+  background(240);
+  noLoop();
+
+  select('#enter-btn').mousePressed(() => {
+    select('#intro').addClass('hidden');
+    generate('lush');
+  });
 }
 
 function windowResized() {
