@@ -59,6 +59,8 @@ let fadeBuf;
 let buttons = {};
 let activePreset = 'lush';
 let s = 1; // spatial scale factor
+let paused = false;
+let animDone = false;
 
 // ── 2D Affine Transform helpers ─────────────────────────────────
 function matIdentity() {
@@ -174,8 +176,8 @@ function draw() {
   image(fadeBuf, 0, 0);
 
   if (spawnIndex >= drops.length && activeDrops.length === 0) {
+    animDone = true;
     noLoop();
-    // Nudge the user: pulse the active button to say "ready for another"
     buttons[activePreset].addClass('pulse');
   }
 }
@@ -188,12 +190,30 @@ function drawDrop(g, d, alpha) {
   g.endShape(CLOSE);
 }
 
+// ── Keyboard controls ────────────────────────────────────────────
+function keyPressed() {
+  if (key === ' ' && !animDone) {
+    paused = !paused;
+    if (paused) {
+      noLoop();
+    } else {
+      loop();
+    }
+    return false; // prevent page scroll
+  }
+  if (key === 's' || key === 'S') {
+    saveCanvas('blood-feather', 'png');
+  }
+}
+
 // ── Generation ───────────────────────────────────────────────────
 function generate(presetKey) {
   activePreset = presetKey;
   drops = [];
   spawnIndex = 0;
   activeDrops = [];
+  paused = false;
+  animDone = false;
   s = Math.min(width, height) / REFERENCE_SIZE;
 
   for (let key in buttons) {
