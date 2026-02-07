@@ -10,6 +10,7 @@ const PRESETS = {
     baseSize: [10, 25],
     stretchXEnd: 7,
     alpha: 0.7,
+    saturation: 70,
     hueShift: 10,
     brightnessBase: [40, 70],
     scaleYRange: [0, 2.5],
@@ -23,6 +24,7 @@ const PRESETS = {
     baseSize: [20, 40],
     stretchXEnd: 5,
     alpha: 0.9,
+    saturation: 80,
     hueShift: 0,
     brightnessBase: [30, 60],
     scaleYRange: [0, 4],
@@ -36,6 +38,7 @@ const PRESETS = {
     baseSize: [25, 50],
     stretchXEnd: 3,
     alpha: 0.95,
+    saturation: 90,
     hueShift: -5,
     brightnessBase: [20, 50],
     scaleYRange: [0.5, 5],
@@ -61,6 +64,7 @@ let activePreset = 'lush';
 let s = 1; // spatial scale factor
 let paused = false;
 let animDone = false;
+let introActive = true;
 
 // ── 2D Affine Transform helpers ─────────────────────────────────
 function matIdentity() {
@@ -123,6 +127,7 @@ function setup() {
   noLoop();
 
   select('#enter-btn').mousePressed(() => {
+    introActive = false;
     select('#intro').addClass('hidden');
     generate('lush');
   });
@@ -131,7 +136,7 @@ function setup() {
 function windowResized() {
   resizeCanvas(windowWidth, windowHeight);
   createBuffers();
-  generate(activePreset);
+  if (!introActive) generate(activePreset);
 }
 
 function createBuffers() {
@@ -190,7 +195,7 @@ function draw() {
 }
 
 function drawDrop(g, d, alpha) {
-  g.fill(d.hue, 80, d.brightness, alpha);
+  g.fill(d.hue, d.saturation, d.brightness, alpha);
   g.beginShape();
   g.vertex(d.vx, d.vy);
   g.bezierVertex(d.c1x, d.c1y, d.c2x, d.c2y, d.vx, d.vy);
@@ -199,6 +204,7 @@ function drawDrop(g, d, alpha) {
 
 // ── Keyboard controls ────────────────────────────────────────────
 function keyPressed() {
+  if (introActive) return;
   if (key === ' ' && !animDone) {
     paused = !paused;
     if (paused) {
@@ -210,7 +216,7 @@ function keyPressed() {
   }
   if (key === 's' || key === 'S') {
     let stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    saveCanvas('blood-feather-' + stamp, 'png');
+    saveCanvas('feather-' + stamp, 'png');
   }
 }
 
@@ -339,7 +345,7 @@ function collectStreak(startX, startY, controlXOff, controlYOff, endXOff, endYOf
       vx: tv[0],   vy: tv[1],
       c1x: tc1[0], c1y: tc1[1],
       c2x: tc2[0], c2y: tc2[1],
-      hue, brightness, alpha: p.alpha,
+      hue, saturation: p.saturation, brightness, alpha: p.alpha,
     });
   }
 }
