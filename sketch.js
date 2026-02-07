@@ -202,7 +202,8 @@ function keyPressed() {
     return false; // prevent page scroll
   }
   if (key === 's' || key === 'S') {
-    saveCanvas('blood-feather', 'png');
+    let stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    saveCanvas('blood-feather-' + stamp, 'png');
   }
 }
 
