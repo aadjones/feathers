@@ -175,6 +175,8 @@ function draw() {
 
   if (spawnIndex >= drops.length && activeDrops.length === 0) {
     noLoop();
+    // Nudge the user: pulse the active button to say "ready for another"
+    buttons[activePreset].addClass('pulse');
   }
 }
 
@@ -195,8 +197,14 @@ function generate(presetKey) {
   s = Math.min(width, height) / REFERENCE_SIZE;
 
   for (let key in buttons) {
-    if (key === presetKey) buttons[key].addClass('active');
-    else buttons[key].removeClass('active');
+    buttons[key].removeClass('pulse');
+    if (key === presetKey) {
+      buttons[key].addClass('active');
+      buttons[key].html(PRESETS[key].label + ' ↻');
+    } else {
+      buttons[key].removeClass('active');
+      buttons[key].html(PRESETS[key].label);
+    }
   }
 
   let p = PRESETS[presetKey];
