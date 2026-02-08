@@ -9,16 +9,27 @@
     <link rel="stylesheet" type="text/css" href="style.css" />
   </head>
   <body>
-    <div id="intro">
-      <h1>Feathers</h1>
-      <p class="byline">by Aaron Demby Jones</p>
-      <p class="note">Best experienced on desktop at full screen</p>
-      <button id="enter-btn">Generate Feathers</button>
-      <p class="hint">spacebar to pause &middot; S to save</p>
+    <!-- Showcase mode: just a CTA over the auto-cycling canvas -->
+    <div id="showcase-ui">
+      <button id="make-own-btn">Make Your Own</button>
     </div>
+
+    <!-- Interactive mode: sliders + back button -->
+    <div id="interactive-ui" class="hidden">
+      <button id="back-btn">&larr; Back</button>
+      <div class="slider-group">
+        <label for="density-slider">Density</label>
+        <input type="range" id="density-slider" min="0" max="100" value="50" />
+      </div>
+      <div class="slider-group">
+        <label for="weight-slider">Weight</label>
+        <input type="range" id="weight-slider" min="0" max="100" value="50" />
+      </div>
+      <button id="shuffle-btn">Shuffle</button>
+    </div>
+
     <main>
       <div id="canvas-container"></div>
-      <div id="btn-container"></div>
     </main>
     <script src="sketch.js"></script>
   </body>

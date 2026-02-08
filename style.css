@@ -6,77 +6,6 @@ html, body {
   height: 100%;
 }
 
-/* ── Intro overlay ─────────────────────────────────────────────── */
-#intro {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: #f0f0f0;
-  transition: opacity 1s ease, visibility 1s ease;
-}
-
-#intro.hidden {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-#intro h1 {
-  font-family: 'Georgia', 'Times New Roman', serif;
-  font-weight: 300;
-  font-size: clamp(32px, 5vw, 64px);
-  letter-spacing: 0.12em;
-  color: #8b3a3a;
-  margin: 0 0 12px;
-  text-transform: uppercase;
-}
-
-#intro .byline {
-  font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  font-size: 16px;
-  color: #666;
-  margin: 0 0 32px;
-}
-
-#intro .note {
-  font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  font-size: 13px;
-  font-style: italic;
-  color: #999;
-  margin: 0 0 40px;
-}
-
-#enter-btn {
-  font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  font-size: 15px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 14px 48px;
-  border: 1.5px solid #8b3a3a;
-  border-radius: 4px;
-  background: transparent;
-  color: #8b3a3a;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-#enter-btn:hover {
-  background: #8b3a3a;
-  color: #f0f0f0;
-}
-
-#intro .hint {
-  font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  font-size: 12px;
-  color: #bbb;
-  margin: 24px 0 0;
-  letter-spacing: 0.03em;
-}
-
 /* ── Canvas ────────────────────────────────────────────────────── */
 #canvas-container {
   position: fixed;
@@ -88,22 +17,34 @@ html, body {
   display: block;
 }
 
-/* ── Preset buttons ────────────────────────────────────────────── */
-#btn-container {
+/* ── Shared UI panel behaviour ────────────────────────────────── */
+#showcase-ui,
+#interactive-ui {
   position: fixed;
   bottom: 28px;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  gap: 12px;
   z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  transition: opacity 0.6s ease, visibility 0.6s ease;
 }
 
-.preset-btn {
+#showcase-ui.hidden,
+#interactive-ui.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ── Showcase UI ──────────────────────────────────────────────── */
+#make-own-btn {
   font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
   font-size: 14px;
-  letter-spacing: 0.04em;
-  padding: 8px 24px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 10px 32px;
   border: 1.5px solid rgba(0, 0, 0, 0.2);
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.85);
@@ -111,29 +52,123 @@ html, body {
   cursor: pointer;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  transition: all 0.15s ease;
+  transition: all 0.2s ease;
 }
 
-.preset-btn:hover {
-  border-color: rgba(0, 0, 0, 0.4);
-  background: rgba(255, 255, 255, 0.95);
-}
-
-.preset-btn.active {
+#make-own-btn:hover {
   border-color: #8b3a3a;
   color: #8b3a3a;
   background: rgba(255, 245, 245, 0.9);
 }
 
-.preset-btn.pulse {
-  animation: btn-pulse 2s ease-in-out 3;
+/* ── Interactive UI ───────────────────────────────────────────── */
+#interactive-ui {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  padding: 12px 24px;
 }
 
-@keyframes btn-pulse {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(139, 58, 58, 0);
-  }
-  50% {
-    box-shadow: 0 0 12px 3px rgba(139, 58, 58, 0.3);
-  }
+#back-btn {
+  font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  padding: 6px 14px;
+  border: 1.5px solid rgba(0, 0, 0, 0.15);
+  border-radius: 4px;
+  background: transparent;
+  color: #666;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+#back-btn:hover {
+  border-color: rgba(0, 0, 0, 0.3);
+  color: #333;
+}
+
+#shuffle-btn {
+  font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  padding: 6px 14px;
+  border: 1.5px solid rgba(139, 58, 58, 0.3);
+  border-radius: 4px;
+  background: transparent;
+  color: #8b3a3a;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+#shuffle-btn:hover {
+  border-color: #8b3a3a;
+  background: rgba(139, 58, 58, 0.06);
+}
+
+/* ── Slider groups ────────────────────────────────────────────── */
+.slider-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 120px;
+}
+
+.slider-group label {
+  font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #888;
+}
+
+/* ── Range slider styling ─────────────────────────────────────── */
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.1);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #8b3a3a;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+input[type='range']::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #8b3a3a;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+
+/* ── Hint text (reusable) ─────────────────────────────────────── */
+.hint {
+  font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 12px;
+  color: #bbb;
+  letter-spacing: 0.03em;
 }

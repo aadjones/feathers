@@ -47,9 +47,10 @@ const PRESETS = {
 };
 
 // ── Constants ────────────────────────────────────────────────────
-const REFERENCE_SIZE = 600; // design reference canvas size
+const REFERENCE_SIZE = 600;
 const TARGET_SECONDS = 12;
-const FADE_FRAMES = 30;    // ~0.5s per-drop fade-in at 60fps
+const FADE_FRAMES = 30;
+const SHOWCASE_HOLD_MS = 4500;
 
 // ── State ────────────────────────────────────────────────────────
 let drops = [];
@@ -59,12 +60,15 @@ let animStartFrame = 0;
 let totalFrames = 0;
 let buf;
 let fadeBuf;
-let buttons = {};
-let activePreset = 'lush';
-let s = 1; // spatial scale factor
+let s = 1;
 let paused = false;
 let animDone = false;
-let introActive = true;
+
+// Mode: 'showcase' or 'interactive'
+let mode = 'showcase';
+let showcaseTimer = null;
+let regenTimer = null;
+let interactiveSeed = null; // locked seed for smooth slider exploration
 
 // ── 2D Affine Transform helpers ─────────────────────────────────
 function matIdentity() {
@@ -104,6 +108,31 @@ function easeInOutSine(t) {
   return -(Math.cos(Math.PI * t) - 1) / 2;
 }
 
+// ── Parameter helpers (future-proof for save/export) ─────────────
+function getUserParams() {
+  let densityEl = document.getElementById('density-slider');
+  let weightEl = document.getElementById('weight-slider');
+  return {
+    density: Number(densityEl.value),
+    weight: Number(weightEl.value),
+  };
+}
+
+function buildGenerationParams(userParams) {
+  let streakCount = Math.round(lerp(5, 80, userParams.density / 100));
+  let dropSpacing = lerp(55, 10, userParams.weight / 100);
+  return Object.assign({}, PRESETS.lush, {
+    streaks: [streakCount, streakCount],
+    dropSpacing: dropSpacing,
+  });
+}
+
+// ── Random preset picker ─────────────────────────────────────────
+function randomPreset() {
+  const keys = ['lush', 'dense'];
+  return keys[Math.floor(Math.random() * keys.length)];
+}
+
 // ── p5 lifecycle ─────────────────────────────────────────────────
 function setup() {
   let canvas = createCanvas(windowWidth, windowHeight);
@@ -112,31 +141,84 @@ function setup() {
   noStroke();
 
   createBuffers();
+  wireUI();
 
-  let btnContainer = select('#btn-container');
-  for (let key of ['wispy', 'lush', 'dense']) {
-    let b = createButton(PRESETS[key].label);
-    b.parent(btnContainer);
-    b.addClass('preset-btn');
-    b.mousePressed(() => generate(key));
-    buttons[key] = b;
-  }
-
-  // Show intro; wait for user to enter
+  // Start in showcase mode immediately
   background(240);
-  noLoop();
+  generate(randomPreset());
+}
 
-  select('#enter-btn').mousePressed(() => {
-    introActive = false;
-    select('#intro').addClass('hidden');
-    generate('lush');
+function wireUI() {
+  // Showcase → Interactive
+  document.getElementById('make-own-btn').addEventListener('click', () => {
+    enterInteractiveMode();
   });
+
+  // Interactive → Showcase
+  document.getElementById('back-btn').addEventListener('click', () => {
+    enterShowcaseMode();
+  });
+
+  // Shuffle: new seed, same slider values
+  document.getElementById('shuffle-btn').addEventListener('click', () => {
+    interactiveSeed = Math.floor(Math.random() * 1000000);
+    generateInstant(getUserParams());
+  });
+
+  // Slider changes (debounced)
+  let densitySlider = document.getElementById('density-slider');
+  let weightSlider = document.getElementById('weight-slider');
+
+  densitySlider.addEventListener('input', onSliderChange);
+  weightSlider.addEventListener('input', onSliderChange);
+}
+
+function onSliderChange() {
+  cancelAnimationFrame(regenTimer);
+  regenTimer = requestAnimationFrame(() => {
+    generateInstant(getUserParams());
+  });
+}
+
+function enterInteractiveMode() {
+  // Stop showcase
+  clearTimeout(showcaseTimer);
+  noLoop();
+  paused = false;
+  animDone = false;
+
+  mode = 'interactive';
+  document.getElementById('showcase-ui').classList.add('hidden');
+  document.getElementById('interactive-ui').classList.remove('hidden');
+
+  // Lock a seed so slider adjustments produce smooth, continuous changes
+  interactiveSeed = Math.floor(Math.random() * 1000000);
+
+  // Generate with current slider values
+  generateInstant(getUserParams());
+}
+
+function enterShowcaseMode() {
+  cancelAnimationFrame(regenTimer);
+
+  mode = 'showcase';
+  document.getElementById('interactive-ui').classList.add('hidden');
+  document.getElementById('showcase-ui').classList.remove('hidden');
+
+  paused = false;
+  animDone = false;
+  generate(randomPreset());
 }
 
 function windowResized() {
   resizeCanvas(windowWidth, windowHeight);
   createBuffers();
-  if (!introActive) generate(activePreset);
+  if (mode === 'showcase') {
+    clearTimeout(showcaseTimer);
+    generate(randomPreset());
+  } else {
+    generateInstant(getUserParams());
+  }
 }
 
 function createBuffers() {
@@ -149,19 +231,26 @@ function createBuffers() {
   fadeBuf.noStroke();
 }
 
+// ── Draw (showcase animation only) ──────────────────────────────
 function draw() {
+  if (mode === 'interactive') {
+    background(240);
+    image(buf, 0, 0);
+    noLoop();
+    return;
+  }
+
+  // Showcase: animated fade-in
   let elapsed = frameCount - animStartFrame;
   let linearProgress = constrain(elapsed / totalFrames, 0, 1);
   let easedProgress = easeInOutSine(linearProgress);
   let targetSpawn = Math.floor(easedProgress * drops.length);
 
-  // Spawn new drops into the active (fading-in) pool
   while (spawnIndex < targetSpawn && spawnIndex < drops.length) {
     activeDrops.push({ drop: drops[spawnIndex], birthFrame: frameCount });
     spawnIndex++;
   }
 
-  // Graduate fully-faded drops to the permanent buffer
   let stillActive = [];
   for (let entry of activeDrops) {
     let age = frameCount - entry.birthFrame;
@@ -173,7 +262,6 @@ function draw() {
   }
   activeDrops = stillActive;
 
-  // Draw fading-in drops to temporary buffer (cleared each frame)
   fadeBuf.clear();
   for (let entry of activeDrops) {
     let age = frameCount - entry.birthFrame;
@@ -182,7 +270,6 @@ function draw() {
     drawDrop(fadeBuf, entry.drop, fadeAlpha);
   }
 
-  // Composite
   background(240);
   image(buf, 0, 0);
   image(fadeBuf, 0, 0);
@@ -190,7 +277,10 @@ function draw() {
   if (spawnIndex >= drops.length && activeDrops.length === 0) {
     animDone = true;
     noLoop();
-    buttons[activePreset].addClass('pulse');
+    // Auto-cycle: hold, then generate next
+    showcaseTimer = setTimeout(() => {
+      generate(randomPreset());
+    }, SHOWCASE_HOLD_MS);
   }
 }
 
@@ -204,15 +294,14 @@ function drawDrop(g, d, alpha) {
 
 // ── Keyboard controls ────────────────────────────────────────────
 function keyPressed() {
-  if (introActive) return;
-  if (key === ' ' && !animDone) {
+  if (key === ' ' && mode === 'showcase' && !animDone) {
     paused = !paused;
     if (paused) {
       noLoop();
     } else {
       loop();
     }
-    return false; // prevent page scroll
+    return false;
   }
   if (key === 's' || key === 'S') {
     let stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -220,9 +309,9 @@ function keyPressed() {
   }
 }
 
-// ── Generation ───────────────────────────────────────────────────
+// ── Generation (animated, for showcase) ─────────────────────────
 function generate(presetKey) {
-  activePreset = presetKey;
+  let p = PRESETS[presetKey];
   drops = [];
   spawnIndex = 0;
   activeDrops = [];
@@ -230,34 +319,62 @@ function generate(presetKey) {
   animDone = false;
   s = Math.min(width, height) / REFERENCE_SIZE;
 
-  for (let key in buttons) {
-    buttons[key].removeClass('pulse');
-    if (key === presetKey) {
-      buttons[key].addClass('active');
-      buttons[key].html(PRESETS[key].label + ' ↻');
-    } else {
-      buttons[key].removeClass('active');
-      buttons[key].html(PRESETS[key].label);
-    }
-  }
+  buf.clear();
+  buf.resetMatrix();
+  buf.background(240);
+  fadeBuf.clear();
 
-  let p = PRESETS[presetKey];
+  collectAllDrops(p);
+
+  shuffleArray(drops);
+  totalFrames = TARGET_SECONDS * 60;
+  animStartFrame = frameCount;
+  loop();
+}
+
+// ── Generation (instant, for interactive) ────────────────────────
+function generateInstant(userParams) {
+  let p = buildGenerationParams(userParams);
+  drops = [];
+  spawnIndex = 0;
+  activeDrops = [];
+  s = Math.min(width, height) / REFERENCE_SIZE;
 
   buf.clear();
   buf.resetMatrix();
   buf.background(240);
   fadeBuf.clear();
 
-  // Build drops with baked-in transforms.
-  // All spatial constants are from the 600px reference design, scaled by s.
+  // Lock the RNG so the same seed + different slider values
+  // produces smooth, continuous variation (same structure, different params)
+  randomSeed(interactiveSeed);
+  collectAllDrops(p);
+
+  // Draw everything in one pass — no animation
+  for (let d of drops) {
+    drawDrop(buf, d, d.alpha);
+  }
+
+  // Single frame render
+  background(240);
+  image(buf, 0, 0);
+}
+
+// ── Shared drop collection pipeline ─────────────────────────────
+function collectAllDrops(p) {
   let mat = matIdentity();
+  let stable = interactiveSeed !== null && mode === 'interactive';
 
   for (let i = 0; i < p.layers; i++) {
+    // Seed per-layer so streak count doesn't shift later layers' randomness
+    if (stable) randomSeed(interactiveSeed + i * 10000);
     let numStreaks = random(p.streaks[0], p.streaks[1]);
 
-    collectStreakSet(numStreaks, p, mat);
+    collectStreakSet(numStreaks, p, mat, stable ? i : -1);
 
     if (i < p.layers - 1) {
+      // Seed per-layer transform independently
+      if (stable) randomSeed(interactiveSeed + i * 10000 + 5000);
       mat = matTranslate(mat, width / 2, height / 2);
       mat = matRotate(mat, random(-PI / 8, PI / 8));
       mat = matScale(mat, random(-1.5, -0.5), random(p.scaleYRange[0], p.scaleYRange[1]));
@@ -265,12 +382,6 @@ function generate(presetKey) {
       mat = matTranslate(mat, random(-100 * s, 100 * s), random(-100 * s, 100 * s));
     }
   }
-
-  shuffleArray(drops);
-
-  totalFrames = TARGET_SECONDS * 60;
-  animStartFrame = frameCount;
-  loop();
 }
 
 function shuffleArray(arr) {
@@ -281,7 +392,7 @@ function shuffleArray(arr) {
 }
 
 // ── Pre-computation ──────────────────────────────────────────────
-function collectStreakSet(numStreaks, p, mat) {
+function collectStreakSet(numStreaks, p, mat, layerIndex) {
   let startYMin = 0;
   let startYMax = height / 2;
   let startXMin = 50 * s;
@@ -292,6 +403,12 @@ function collectStreakSet(numStreaks, p, mat) {
   let controlYOff = 100 * s;
 
   for (let i = 0; i < numStreaks; i++) {
+    // Seed per-streak so each streak's jitter is independent
+    // of how many other streaks exist
+    if (layerIndex >= 0) {
+      randomSeed(interactiveSeed + layerIndex * 10000 + i * 100 + 1);
+    }
+
     let verticalPos = map(i, 0, numStreaks, startYMin, startYMax);
     let phase = map(i, 0, numStreaks, 0, TWO_PI);
     let hLength = map(verticalPos, startYMin, startYMax, lengthMin, lengthMax);
@@ -330,13 +447,11 @@ function collectStreak(startX, startY, controlXOff, controlYOff, endXOff, endYOf
     let j2x = random(-jitter, jitter);
     let j2y = random(-jitter, jitter);
 
-    // Absolute vertex coordinates in local (pre-transform) space
     let c1x = x - baseSize * stretchX + j1x;
     let c1y = y - baseSize * stretchY + j1y;
     let c2x = x + baseSize * stretchX + j2x;
     let c2y = y + baseSize * stretchY + j2y;
 
-    // Bake in the cumulative layer transform
     let tv  = matTransformPoint(mat, x, y);
     let tc1 = matTransformPoint(mat, c1x, c1y);
     let tc2 = matTransformPoint(mat, c2x, c2y);
