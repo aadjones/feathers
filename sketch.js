@@ -70,6 +70,12 @@ let showcaseTimer = null;
 let regenTimer = null;
 let interactiveSeed = null; // locked seed for smooth slider exploration
 
+// Shuffle animation (cross-dissolve between old and new)
+let shuffleAnimating = false;
+let shuffleStartTime = 0;
+let shuffleOldImage = null;
+const SHUFFLE_MS = 800;
+
 // ── 2D Affine Transform helpers ─────────────────────────────────
 function matIdentity() {
   return { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
@@ -106,6 +112,10 @@ function matTransformPoint(m, x, y) {
 // ── Easing ───────────────────────────────────────────────────────
 function easeInOutSine(t) {
   return -(Math.cos(Math.PI * t) - 1) / 2;
+}
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
 }
 
 // ── Parameter helpers (future-proof for save/export) ─────────────
@@ -159,10 +169,14 @@ function wireUI() {
     enterShowcaseMode();
   });
 
-  // Shuffle: new seed, same slider values
+  // Shuffle: snapshot old, generate new, cross-dissolve
   document.getElementById('shuffle-btn').addEventListener('click', () => {
+    shuffleOldImage = buf.get();
     interactiveSeed = Math.floor(Math.random() * 1000000);
     generateInstant(getUserParams());
+    shuffleAnimating = true;
+    shuffleStartTime = millis();
+    loop();
   });
 
   // Slider changes (debounced)
@@ -235,8 +249,23 @@ function createBuffers() {
 function draw() {
   if (mode === 'interactive') {
     background(240);
-    image(buf, 0, 0);
-    noLoop();
+    if (shuffleAnimating) {
+      let t = constrain((millis() - shuffleStartTime) / SHUFFLE_MS, 0, 1);
+      let easedT = easeOutCubic(t);
+      drawingContext.globalAlpha = 1 - easedT;
+      image(shuffleOldImage, 0, 0);
+      drawingContext.globalAlpha = easedT;
+      image(buf, 0, 0);
+      drawingContext.globalAlpha = 1;
+      if (t >= 1) {
+        shuffleAnimating = false;
+        shuffleOldImage = null;
+        noLoop();
+      }
+    } else {
+      image(buf, 0, 0);
+      noLoop();
+    }
     return;
   }
 
